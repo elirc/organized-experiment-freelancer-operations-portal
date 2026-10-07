@@ -99,3 +99,20 @@ What different experience levels notice:
 - Junior: sees “mock data” and may think it is fake work.
 - Mid-level: notices this is a practical way to preserve momentum while keeping architecture honest.
 - Senior: sees explicit separation between delivery constraints and long-term system direction.
+
+## 2026-10-06: Verification Of The Two Decisions Above (docs pass)
+
+This entry records what a code read found when each decision's claims were checked against the repo. No code was changed.
+
+**Decision 1 (modular monolith) — the shape holds; the boundaries are thinner than stated.**
+
+- "Enforce strict internal boundaries with domain modules, services, repositories, validation, and permissions." Verified state: two modules exist (`src/modules/auth`, `src/modules/dashboard`). One repository exists (`src/modules/auth/repository.ts`, 9 lines). Validation exists on one route (`src/app/api/auth/login/route.ts:7-10`). Permissions are asserted on one route (`src/app/api/dashboard/overview/route.ts:9`). The boundaries are *demonstrated once*, not enforced; nothing (lint rule, import restriction, test) stops a future route from importing `getDemoState` directly.
+- "If a domain later needs extraction, the service/repository boundaries will already exist." True only for `auth`. The dashboard service already reaches past the repository to the store (`src/modules/dashboard/service.ts:3,7`). That is the precedent the next slice will copy unless it is corrected first.
+- Option 4 was rejected partly because server actions make it "harder [to] review permissions/data flow". That reasoning still stands — and it implies the REST routes must actually carry the permission checks. Today only one does.
+
+**Decision 2 (demo runtime) — honest, with one gap in the honesty.**
+
+- The decision says docs must "clearly separate current vs target state". Most docs did; three places did not, and were corrected in this pass: the README's "Explicit session handling and RBAC", the app header badges `RBAC enforced server-side` / `Audit-aware workflows` (`src/components/layout/app-shell.tsx:33-35`, code not changed — documented in `docs/architecture/auth-permissions.md`), and `docs/learning/next-session-handoff.md`'s "lint/build/test pass" (not re-runnable here: no `node_modules`).
+- A consequence the decision did not record: the demo store reproduces the schema's *enums* but not its *safety properties* — `passwordHash` became `password` (`src/lib/demo/state.ts:27`), opaque `Session` tokens became a base64 user id (`src/lib/auth/session.ts:23-25`). A demo runtime can simplify storage without simplifying security; this one did both. That is the main item to reverse before the clients slice.
+
+**Recommended next decision to record:** "Services receive the caller's session." Options: (a) pass `AppSession` into every service method; (b) a request-scoped context object; (c) keep services identity-free and filter in route handlers. (a) is the simplest and keeps the rule visible in signatures; (c) is what the code does by accident today and is the one most likely to leak data.
